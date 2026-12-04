@@ -20,7 +20,12 @@ import {
   TableRow,
   TextRun,
   Textbox,
+  type IRunOptions,
 } from "docx";
+
+// TextRun accepte aussi une chaîne : sans ce type explicite, typescript-eslint rattache `bold` et
+// `italics` aux méthodes obsolètes de String (no-deprecated).
+const run = (options: IRunOptions) => new TextRun(options);
 import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import fontkit from "@pdf-lib/fontkit";
@@ -156,8 +161,8 @@ async function makeDocx(): Promise<Expected[]> {
           new Paragraph({
             children: [
               new TextRun("Rédigé par "),
-              new TextRun({ text: "Paulina Kow", italics: true }),
-              new TextRun({ text: "alski", bold: true }),
+              run({ text: "Paulina Kow", italics: true }),
+              run({ text: "alski", bold: true }),
               new TextRun(" le 3 mars 2026."),
             ],
           }),
@@ -759,7 +764,7 @@ async function makeRevisionsDocx(): Promise<void> {
           }),
           new Paragraph({
             children: [
-              new TextRun({ text: "Point important", bold: true, revision: { ...rev(12, D.emily), bold: false } }),
+              run({ text: "Point important", bold: true, revision: { ...rev(12, D.emily), bold: false } }),
               new InsertedTextRun({ text: " à suivre.", ...rev(13, D.emily) }),
             ],
           }),
