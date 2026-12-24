@@ -24,6 +24,8 @@ export const fr = {
     recapNer: (on: boolean): string => (on ? "Détection IA" : "Sans détection IA"),
     recapNames: (n: number) => pl(n, "nom", "noms"),
     recapColumns: (columns: string) => `Colonnes : ${columns}`,
+    recapHighlights: (n: number) => pl(n, "surlignage", "surlignages"),
+    recapKept: (n: number) => pl(n, "passage laissé lisible", "passages laissés lisibles"),
     recapMapping: (name: string) => `Mapping réutilisé : ${name}`,
     intro: (
       <>
@@ -53,11 +55,45 @@ export const fr = {
     fileLabel: "Document à anonymiser",
     step2: "Options",
     xlsxNoNer:
-      "Détection par IA indisponible pour les classeurs : seuls les motifs (e-mails, téléphones, IBAN…), le glossaire et les colonnes ci-dessous sont utilisés.",
-    columnsLabel: "Colonnes à anonymiser",
-    columnsHint: "(en-têtes séparés par des virgules)",
-    columnsPlaceholder: "Nom, Prénom",
-    columnsHelp: "Cellules texte remplacées entièrement, sur chaque feuille (en-tête = première ligne non vide).",
+      "Détection par IA indisponible pour les classeurs : seuls les motifs (e-mails, téléphones, IBAN…), le glossaire et vos surlignages sont utilisés.",
+    review: {
+      title: "Surligner ce qu'il faut masquer",
+      titleReview: "Relire ce qui sera masqué",
+      help: "À la souris : le nom sera masqué dans tout le classeur.",
+      helpReview:
+        "En bleu, ce qui a été trouvé automatiquement : cliquez dessus pour le laisser lisible. Un oubli ? Surlignez-le à la souris.",
+      pdf: "Dans un PDF, un texte masqué l'est partout où il apparaît.",
+      preparing: "L'IA se prépare…",
+      searching: (percent: number) => `L'IA cherche les noms… ${percent} %`,
+      found: (n: number) => pl(n, "passage trouvé automatiquement", "passages trouvés automatiquement"),
+      keep: (text: string) => `Laisser lisible « ${text} »`,
+      mask: (text: string) => `Masquer à nouveau « ${text} »`,
+      keptChip: "laissé lisible",
+      loading: "Lecture du document…",
+      empty: "Aucun texte à surligner dans ce document.",
+      column: "Colonne",
+      wholeColumn: "Masquer toute la colonne",
+      askColumn: (n: number) =>
+        n > 1
+          ? `Masquer aussi les ${n} autres textes de cette colonne ?`
+          : "Masquer aussi l'autre texte de cette colonne ?",
+      askSimilar: (n: number) =>
+        n > 1 ? `Masquer aussi ces ${n} passages semblables ?` : "Masquer aussi ce passage semblable ?",
+      yes: "Oui",
+      no: "Non, ce texte seulement",
+      masked: (n: number) => pl(n, "ligne avec un texte masqué", "lignes avec un texte masqué"),
+      unknown: (n: number) =>
+        n > 1
+          ? `${n} lignes ont un autre format : masquées en entier.`
+          : "1 ligne a un autre format : masquée en entier.",
+      showUnknown: "Afficher",
+      showAll: "Tout voir",
+      tooMuch: "Trop de texte masqué sur une ligne ? Surlignez-y seulement le nom.",
+      more: "Afficher la suite",
+      remove: (text: string) => `Ne plus masquer « ${text} »`,
+      wholeColumnChip: (label: string) => `Toute la colonne ${label}`,
+      similarChip: "et semblables",
+    },
     advanced: "Options avancées",
     advancedMapping: (name: string) => ` (mapping réutilisé : ${name})`,
     mappingLabel: "Réutiliser un mapping (facultatif)",

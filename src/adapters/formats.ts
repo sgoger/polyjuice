@@ -7,7 +7,7 @@ export const OOXML_EXTENSIONS = ["docx", "docm", "pptx", "pptm", "xlsx", "xlsm"]
 
 export const ANONYMIZE_EXTENSIONS = [...OOXML_EXTENSIONS, "pdf", "md", "txt"] as const;
 export const RESTORE_EXTENSIONS = [...OOXML_EXTENSIONS, "md", "txt"] as const;
-/** Classeurs : détection par IA indisponible, « Colonnes à anonymiser » disponible. */
+/** Classeurs : détection par IA indisponible, colonnes à masquer disponibles. */
 export const SPREADSHEET_EXTENSIONS = ["xlsx", "xlsm"] as const;
 
 export function extensionOf(fileName: string): string {

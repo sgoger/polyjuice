@@ -13,4 +13,4 @@
 - Restore a PDF returned by an external tool, if such tools turn out to return PDFs.
 - OpenDocument adapter (`.odt`, `.ods`, `.odp`): zipped XML like OOXML, so the same lossless approach would work, with another schema (`text:p`, `text:span`, `table:table-cell`). Refused for now with a message to save as `.docx`, `.xlsx` or `.pptx`.
 - Office 97-2003 files (`.doc`, `.xls`, `.ppt`): the spike readers (`spikes/legacy-formats/readers/`) could convert them (`.xls` to a minimal `.xlsx`, `.doc` and `.ppt` to `.md`) if users turn out to need it. Lossless rewriting in place is not realistic: every replacement changes the text length and all property tables would have to be shifted.
-- `.csv`: accept it as a spreadsheet (encoding detection, delimiter detection) so « Colonnes à anonymiser » applies.
+- `.csv`: accept it as a spreadsheet (encoding detection, delimiter detection) so whole columns can be masked.

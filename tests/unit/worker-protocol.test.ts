@@ -127,6 +127,29 @@ describe("protocole du Worker", () => {
     expect(workers[0]?.terminated).toBe(true);
   });
 
+  it("stop arrête une requête sans recréer le Worker", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let workers = 0;
+    const handlers: Handlers = {
+      ...defaultHandlers,
+      preview: async (_p, ctx) => {
+        await gate;
+        ctx.checkCancelled();
+        return { segments: [], columns: [] };
+      },
+    };
+    const client = new WorkerClient(() => {
+      workers++;
+      return new FakeWorker(handlers);
+    });
+    const { id, promise } = client.call("preview", { file: txt(), fileName: "d.txt", ner: false });
+    client.stop(id);
+    release();
+    await expect(promise).rejects.toMatchObject({ code: "Cancelled" });
+    expect(workers).toBe(1);
+  });
+
   it("le message cancel interrompt un traitement coopératif", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));

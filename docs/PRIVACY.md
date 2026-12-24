@@ -7,13 +7,14 @@ polyjuice is a static site. Once the page is loaded, all processing happens in t
 - the uploaded documents and the produced documents;
 - the extracted text, the detections, the reports;
 - the names glossary;
+- the highlights and corrections made before anonymizing;
 - the mapping (which contains the data in clear text).
 
 Files are read with the browser's `File` API and downloads are produced locally (`Blob` + download link). The ZIP archive downloaded after anonymization (anonymized document and mapping) is built in the Web Worker with JSZip, already used for Office files: building it sends nothing over the network. No request is sent during processing without AI detection: this is checked by an automated test that blocks every outgoing request and processes each format (`tests/e2e/network.spec.ts`). AI detection is enabled by default, but the model is only requested once a document other than `.xlsx` is dropped: opening the page, or dropping a workbook, sends no request (`tests/e2e/ner-loading.spec.ts`).
 
 ## What is stored
 
-By default, nothing. The application uses no cookies, no `sessionStorage` and no IndexedDB, and writes nothing to `localStorage` unless the user asks for it (checked by `tests/e2e/network.spec.ts`). The names glossary and the uploaded files are lost when the page is reloaded.
+By default, nothing. The application uses no cookies, no `sessionStorage` and no IndexedDB, and writes nothing to `localStorage` unless the user asks for it (checked by `tests/e2e/network.spec.ts`). The names glossary, the highlights and the uploaded files are lost when the page is reloaded. The AI results of the last document analysed are kept in the memory of the Web Worker, until another document is analysed or the page is reloaded, so that anonymizing does not run the AI a second time; they are never written to the browser's storage.
 
 Two exceptions.
 

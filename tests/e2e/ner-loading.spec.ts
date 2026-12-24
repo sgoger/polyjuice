@@ -31,7 +31,7 @@ test("case cochée par défaut, aucun chargement avant un dépôt ni pour un .xl
   await upload(page, "anonymize-file", "sample.xlsx", readFileSync(join(FIXTURES, "sample.xlsx")));
   await expect(panel.getByText(/Détection par IA indisponible pour les classeurs/)).toBeVisible();
   await expect(nerBox(page)).toHaveCount(0);
-  await expect(panel.getByRole("textbox", { name: /Colonnes à anonymiser/ })).toBeVisible();
+  await expect(panel.getByRole("combobox", { name: "Colonne" })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(requests).toEqual([]);
 

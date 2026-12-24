@@ -38,7 +38,7 @@ export const RESTORE_EXTENSIONS = RESTORABLE;
 export const countNames = (text: string): number =>
   text.split(/\r?\n/).filter((l) => l.replace(/#.*$/, "").trim()).length;
 
-/** Classeur (.xlsx, .xlsm) : pas de détection par IA, « Colonnes à anonymiser » disponible. */
+/** Classeur (.xlsx, .xlsm) : pas de détection par IA, colonnes à masquer disponibles. */
 export const isXlsx = (f: File | null) => !!f && isSpreadsheet(f.name);
 export const isPdf = (f: File | null) => !!f && /\.pdf$/i.test(f.name);
 

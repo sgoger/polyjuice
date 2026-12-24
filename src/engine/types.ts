@@ -50,8 +50,22 @@ export interface Segment {
    * d'origine. Les adaptateurs OOXML s'en servent pour projeter les remplacements sur les runs.
    */
   edits?: Edit[];
-  /** Positionné par l'adaptateur XLSX : segment à remplacer intégralement (« Colonnes à anonymiser »). */
+  /** Positionné par l'adaptateur XLSX : segment à remplacer intégralement (colonne masquée en entier). */
   wholeCell?: boolean;
+}
+
+/** Colonne d'une feuille de classeur. */
+export interface DocColumn {
+  id: string;
+  /** « A », « AB »… */
+  letters: string;
+  /** Texte de la première ligne non vide ; vide si la cellule l'est. */
+  header: string;
+  /** Segment de l'en-tête ; null si ce n'est pas un texte. */
+  headerSegment: number | null;
+  sheet: string;
+  /** Cellules texte sous l'en-tête (aucune si la colonne ne contient que des nombres), hors formules : indices dans `Doc.segments`, sans doublon, dans l'ordre des lignes. */
+  segments: number[];
 }
 
 export interface Doc {
@@ -62,6 +76,8 @@ export interface Doc {
   warnings: string[];
   /** Informations signalées par « Vérifier » sans modification (ex. noms de feuilles). */
   notices?: { text: string; where: string }[];
+  /** Colonnes des feuilles (XLSX). */
+  columns?: DocColumn[];
   /** État interne de l'adaptateur. */
   state: unknown;
 }

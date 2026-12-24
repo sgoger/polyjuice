@@ -38,7 +38,7 @@ function wholeCell(text: string): Detection[] {
  * Coupe une détection aux tabulations et sauts de ligne (qui correspondent à des éléments non textuels
  * des documents) et retire la ponctuation et les blancs en bordure (NER, liste).
  */
-function normalize(text: string, d: Detection): Detection[] {
+export function normalize(text: string, d: Detection): Detection[] {
   if (d.source === "regex") return [d];
   const out: Detection[] = [];
   const re = /[^\t\n\r\v\f]+/g;
