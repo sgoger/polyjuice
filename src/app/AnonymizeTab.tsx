@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { AnonymizeResult } from "../worker/protocol.ts";
 import { WarningsBanner, Banner } from "./components/Banner.tsx";
 import { Downloads } from "./components/Downloads.tsx";
@@ -11,6 +11,8 @@ import { NerToggle } from "./components/NerToggle.tsx";
 import { Preflight } from "./components/Preflight.tsx";
 import { PrimaryButton } from "./components/PrimaryButton.tsx";
 import { Recap } from "./components/Recap.tsx";
+import { ReviewPanel } from "./components/review/ReviewPanel.tsx";
+import { NO_CORRECTION, type Corrections } from "./components/review/corrections.ts";
 import { AnonymizeReportView } from "./components/Reports.tsx";
 import { Running } from "./components/Running.tsx";
 import { Step } from "./components/Step.tsx";
@@ -23,24 +25,23 @@ import { useT } from "./messages/index.ts";
 export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
   const [file, setFile] = useState<File | null>(null);
   const [mapping, setMapping] = useState<File | null>(null);
-  const [columns, setColumns] = useState("");
+  const [corrections, setCorrections] = useState<Corrections>(NO_CORRECTION);
+  /** Change à chaque dépôt : la relecture repart de zéro, même pour un fichier de même nom. */
+  const [drop, setDrop] = useState(0);
   const [result, setResult] = useState<AnonymizeResult | null>(null);
   /** Réglages du traitement lancé, figés pour le récapitulatif. */
-  const [recap, setRecap] = useState<{ ner: boolean; names: number; columns: string[]; mapping: string | null }>({
-    ner: false,
-    names: 0,
-    columns: [],
-    mapping: null,
-  });
+  const [recap, setRecap] = useState<{ ner: boolean; names: number; corrections: Corrections; mapping: string | null }>(
+    {
+      ner: false,
+      names: 0,
+      corrections: NO_CORRECTION,
+      mapping: null,
+    },
+  );
   const { state, run, cancel } = useEngine();
   const m = useT().anonymize;
-  const columnsId = useId();
   const xlsx = isXlsx(file);
   useNerPreload(settings, file);
-  const columnList = columns
-    .split(",")
-    .map((c) => c.trim())
-    .filter(Boolean);
   const modelLoading =
     settings.ner && !xlsx && settings.nerStatus === "loading" ? { progress: settings.nerProgress } : null;
 
@@ -49,13 +50,13 @@ export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
     setResult(null);
     const ner = settings.ner && !xlsx;
     const names = countNames(settings.names);
-    setRecap({ ner, names, columns: xlsx ? columnList : [], mapping: mapping?.name ?? null });
+    setRecap({ ner, names, corrections, mapping: mapping?.name ?? null });
     const r = await run("anonymize", {
       file: await file.arrayBuffer(),
       fileName: file.name,
       names: settings.names,
       ner,
-      columns: xlsx ? columnList : [],
+      ...corrections,
       mapping: mapping ? await mapping.text() : null,
     });
     if (r) {
@@ -73,7 +74,11 @@ export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
           details={[
             m.recapNer(recap.ner),
             ...(recap.names > 0 ? [m.recapNames(recap.names)] : []),
-            ...(recap.columns.length > 0 ? [m.recapColumns(recap.columns.join(", "))] : []),
+            ...(recap.corrections.columns.length > 0 ? [m.recapColumns(recap.corrections.columns.join(", "))] : []),
+            ...(recap.corrections.highlights.length > 0
+              ? [m.recapHighlights(recap.corrections.highlights.length)]
+              : []),
+            ...(recap.corrections.kept.length > 0 ? [m.recapKept(recap.corrections.kept.length)] : []),
             ...(recap.mapping ? [m.recapMapping(recap.mapping)] : []),
           ]}
           running={state.running}
@@ -84,7 +89,7 @@ export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
             setResult(null);
             setFile(null);
             setMapping(null);
-            setColumns("");
+            setCorrections(NO_CORRECTION);
           }}
         >
           <Running state={state} onCancel={cancel} modelLoading={modelLoading} />
@@ -106,6 +111,9 @@ export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
           file={file}
           onFile={(f) => {
             setFile(f);
+            // Les colonnes, choisies par en-tête, servent aussi au classeur suivant.
+            setCorrections((c) => ({ ...NO_CORRECTION, columns: isXlsx(f) ? c.columns : [] }));
+            setDrop((n) => n + 1);
             setResult(null);
           }}
           hint={<FormatsHint />}
@@ -130,22 +138,17 @@ export function AnonymizeTab({ settings }: { settings: SharedSettings }) {
             backend={settings.nerBackend}
           />
         )}
-        {xlsx && (
-          <div className="space-y-1">
-            <label htmlFor={columnsId} className="block font-medium">
-              {m.columnsLabel} <span className="font-normal text-slate-600">{m.columnsHint}</span>
-            </label>
-            <input
-              id={columnsId}
-              value={columns}
-              onChange={(e) => {
-                setColumns(e.target.value);
-              }}
-              placeholder={m.columnsPlaceholder}
-              className="w-full rounded-md border border-slate-300 p-2"
-            />
-            <p className="text-sm text-slate-600">{m.columnsHelp}</p>
-          </div>
+        {file && (
+          <ReviewPanel
+            key={drop}
+            file={file}
+            workbook={xlsx}
+            pdf={file.name.toLowerCase().endsWith(".pdf")}
+            names={settings.names}
+            ner={xlsx || !settings.ner ? "off" : settings.nerStatus === "ready" ? "ready" : "loading"}
+            value={corrections}
+            onChange={setCorrections}
+          />
         )}
         <NamesInput value={settings.names} onChange={settings.setNames} />
         <More

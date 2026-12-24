@@ -26,6 +26,8 @@ export const de: UiMessages = {
     recapNer: (on) => (on ? "KI-Erkennung" : "Ohne KI-Erkennung"),
     recapNames: (n) => pl(n, "Name", "Namen"),
     recapColumns: (columns) => `Spalten: ${columns}`,
+    recapHighlights: (n) => pl(n, "Markierung", "Markierungen"),
+    recapKept: (n) => pl(n, "Stelle bleibt lesbar", "Stellen bleiben lesbar"),
     recapMapping: (name) => `Wiederverwendetes Mapping: ${name}`,
     intro: (
       <>
@@ -56,11 +58,43 @@ export const de: UiMessages = {
     fileLabel: "Zu anonymisierendes Dokument",
     step2: "Optionen",
     xlsxNoNer:
-      "Für Arbeitsmappen ist keine KI-Erkennung verfügbar: Es werden nur Muster (E-Mail, Telefon, IBAN…), das Glossar und die Spalten unten verwendet.",
-    columnsLabel: "Zu anonymisierende Spalten",
-    columnsHint: "(Überschriften, durch Kommas getrennt)",
-    columnsPlaceholder: "Name, Vorname",
-    columnsHelp: "Textzellen werden auf jedem Blatt vollständig ersetzt (Überschrift = erste nicht leere Zeile).",
+      "Für Arbeitsmappen ist keine KI-Erkennung verfügbar: Es werden nur Muster (E-Mail, Telefon, IBAN…), das Glossar und Ihre Markierungen verwendet.",
+    review: {
+      title: "Markieren, was ersetzt werden soll",
+      titleReview: "Durchsehen, was ersetzt wird",
+      help: "Mit der Maus: Der Name wird in der ganzen Arbeitsmappe ersetzt.",
+      helpReview:
+        "Blau: automatisch gefunden. Klicken Sie darauf, um es lesbar zu lassen. Etwas fehlt? Markieren Sie es mit der Maus.",
+      pdf: "In einer PDF-Datei wird ein ersetzter Text überall ersetzt, wo er vorkommt.",
+      preparing: "Die KI wird vorbereitet…",
+      searching: (percent) => `Die KI sucht Namen… ${percent} %`,
+      found: (n) => pl(n, "Stelle automatisch gefunden", "Stellen automatisch gefunden"),
+      keep: (text) => `„${text}“ lesbar lassen`,
+      mask: (text) => `„${text}“ wieder ersetzen`,
+      keptChip: "bleibt lesbar",
+      loading: "Dokument wird gelesen…",
+      empty: "Dieses Dokument enthält keinen markierbaren Text.",
+      column: "Spalte",
+      wholeColumn: "Ganze Spalte ersetzen",
+      askColumn: (n) =>
+        n > 1 ? `Auch die ${n} anderen Texte dieser Spalte ersetzen?` : "Auch den anderen Text dieser Spalte ersetzen?",
+      askSimilar: (n) =>
+        n > 1 ? `Auch diese ${n} ähnlichen Stellen ersetzen?` : "Auch diese ähnliche Stelle ersetzen?",
+      yes: "Ja",
+      no: "Nein, nur diesen Text",
+      masked: (n) => pl(n, "Zeile mit ersetztem Text", "Zeilen mit ersetztem Text"),
+      unknown: (n) =>
+        n > 1
+          ? `${n} Zeilen haben ein anderes Format: vollständig ersetzt.`
+          : "1 Zeile hat ein anderes Format: vollständig ersetzt.",
+      showUnknown: "Anzeigen",
+      showAll: "Alle anzeigen",
+      tooMuch: "Zu viel Text in einer Zeile ersetzt? Markieren Sie dort nur den Namen.",
+      more: "Weitere anzeigen",
+      remove: (text) => `„${text}“ nicht mehr ersetzen`,
+      wholeColumnChip: (label) => `Ganze Spalte ${label}`,
+      similarChip: "und ähnliche",
+    },
     advanced: "Erweiterte Optionen",
     advancedMapping: (name) => ` (wiederverwendetes Mapping: ${name})`,
     mappingLabel: "Mapping wiederverwenden (optional)",
