@@ -13,7 +13,7 @@ What happens to each extension commonly found in companies, and why. "OOXML" is 
 | `.doc`, `.dot`, `.xls`, `.xlt`, `.ppt`, `.pps`                         | no       | OLE2 + binary records (Word piece table, Excel BIFF8, PowerPoint atoms): no XML to rewrite in place. Reading them is feasible (see the spike in [`DEVIATIONS.md`](DEVIATIONS.md)), but the result would be degraded and these files are rare. Message: save as `.docx`, `.xlsx` or `.pptx`. |
 | `.rtf`                                                                 | no       | Another format (RTF control words). Message: save as `.docx` in Word.                                                                                                                                                                                                                       |
 | `.odt`, `.ods`, `.odp`                                                 | no       | OpenDocument: zipped XML too, but another schema, which would need its own adapter (see [`IDEAS.md`](IDEAS.md)). Message: save as `.docx`, `.xlsx` or `.pptx`.                                                                                                                              |
-| `.csv`                                                                 | no       | No encoding information (often Windows-1252 from Excel) and no columns for « Colonnes à anonymiser » (columns to anonymize). Message: save as `.xlsx` in Excel.                                                                                                                             |
+| `.csv`                                                                 | no       | No encoding information (often Windows-1252 from Excel) and no columns for « Masquer toute la colonne » (mask the whole column). Message: save as `.xlsx` in Excel.                                                                                                                         |
 | `.dotx`, `.dotm`, `.xltx`, `.xltm`, `.potx`, `.potm`, `.ppsx`, `.ppsm` | no       | Templates and slideshows: other content types. Message: save as `.docx`, `.xlsx` or `.pptx`.                                                                                                                                                                                                |
 | `.xlsb`                                                                | no       | Binary Excel workbook. Message: save as `.xlsx`.                                                                                                                                                                                                                                            |
 | anything else                                                          | no       | Generic message listing the accepted formats.                                                                                                                                                                                                                                               |
@@ -67,19 +67,20 @@ A refused file is refused as soon as it is dropped, with the reason and the conv
 
 ## `.xlsx`
 
-| Item                                                              | Status                                                                         |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Shared strings (`xl/sharedStrings.xml`), including rich text      | processed                                                                      |
-| Inline string cells (`inlineStr`)                                 | processed                                                                      |
-| Columns to anonymize (header = first non-empty row of each sheet) | all text cells fully replaced (« Personne » (person) type); the header is kept |
-| Shared string used by several cells                               | replaced once, so in all its cells; flagged when it is used in several columns |
-| Formulas, numbers, dates, booleans                                | never touched                                                                  |
-| Sheet names (`xl/workbook.xml`)                                   | never changed; listed by « Vérifier » if they contain detected data            |
-| Styles, charts, conditional formatting                            | copied byte for byte                                                           |
-| Macros (`xl/vbaProject.bin`)                                      | copied; flagged                                                                |
-| Cell comments, notes and their authors                            | flagged at drop time and after processing (text and authors not processed)     |
-| Metadata                                                          | same as `.docx`                                                                |
-| AI detection                                                      | always disabled (patterns, name list and columns only)                         |
+| Item                                                             | Status                                                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Shared strings (`xl/sharedStrings.xml`), including rich text     | processed                                                                      |
+| Inline string cells (`inlineStr`)                                | processed                                                                      |
+| Whole column masked (header = first non-empty row of each sheet) | all text cells fully replaced (« Personne » (person) type); the header is kept |
+| Name highlighted in a column and extended to the column          | the same part of each cell replaced; a cell with another format fully replaced |
+| Shared string used by several cells                              | replaced once, so in all its cells; flagged when it is used in several columns |
+| Formulas, numbers, dates, booleans                               | never touched                                                                  |
+| Sheet names (`xl/workbook.xml`)                                  | never changed; listed by « Vérifier » if they contain detected data            |
+| Styles, charts, conditional formatting                           | copied byte for byte                                                           |
+| Macros (`xl/vbaProject.bin`)                                     | copied; flagged                                                                |
+| Cell comments, notes and their authors                           | flagged at drop time and after processing (text and authors not processed)     |
+| Metadata                                                         | same as `.docx`                                                                |
+| AI detection                                                     | always disabled (patterns, name list, highlights and columns)                  |
 
 ## `.pdf`
 
