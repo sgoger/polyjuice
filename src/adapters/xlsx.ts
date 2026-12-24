@@ -1,7 +1,8 @@
 // Adaptateur .xlsx (SpreadsheetML brut) : chaînes partagées et chaînes inline uniquement.
 // Formules, nombres, dates, booléens, noms de feuilles, styles, graphiques et macros ne sont jamais touchés.
 import { t } from "../i18n/index.ts";
-import type { Adapter, Doc, ReadOptions } from "../engine/types.ts";
+import { passageKey } from "../engine/highlight.ts";
+import type { Adapter, Doc, DocColumn, ReadOptions } from "../engine/types.ts";
 import { inspectXlsx } from "./inspect.ts";
 import {
   contentWarnings,
@@ -29,7 +30,6 @@ function columnLetters(index: number): string {
 }
 
 const child = (el: Element, local: string) => childElements(el).find((c) => c.localName === local) ?? null;
-const norm = (s: string) => s.trim().toLocaleLowerCase("fr");
 
 interface CellInfo {
   column: string;
@@ -74,8 +74,11 @@ async function read(file: ArrayBuffer, options?: ReadOptions): Promise<Doc> {
   for (const name of sheets) specs.push({ name, kind: "cell", paragraphs: (d) => elementsNS(d, NS.s, "is") });
   const { segments, state } = await readParagraphParts(pkg, SHEET, specs, warnings);
 
-  const columns = (options?.columns ?? []).map(norm).filter(Boolean);
-  if (columns.length) warnings.push(...markColumns(state, segments, sheets, new Set(columns)));
+  const listed = await listSheets(pkg);
+  const sheetNames = new Map((listed ?? []).flatMap((s) => (s.part ? [[s.part, s.name] as const] : [])));
+  const { columns, usage } = listColumns(state, segments, sheets, sheetNames);
+  const wanted = new Set((options?.columns ?? []).map(passageKey).filter(Boolean));
+  if (wanted.size) warnings.push(...markColumns(segments, columns, usage, wanted));
 
   warnings.push(...contentWarnings(pkg, "xl"));
   const { comments, notes, peopleList } = await inspectXlsx(pkg);
@@ -107,65 +110,99 @@ async function read(file: ArrayBuffer, options?: ReadOptions): Promise<Doc> {
   if (names.some((n) => n.startsWith("xl/externalLinks/"))) {
     warnings.push(t().xlsx.externalLinks);
   }
-  try {
-    const wb = parseXml(await pkg.readText("xl/workbook.xml"));
-    for (const s of elementsNS(wb.doc, NS.s, "sheet")) {
-      const name = s.getAttribute("name");
-      if (name) notices.push({ text: name, where: t().xlsx.sheetName });
-    }
-  } catch {
-    warnings.push(t().xlsx.workbookUnreadable);
-  }
-  return { format: "xlsx", outputExtension: "xlsx", segments, warnings, notices, state };
+  for (const { name } of listed ?? []) if (name) notices.push({ text: name, where: t().xlsx.sheetName });
+  if (!listed) warnings.push(t().xlsx.workbookUnreadable);
+  return { format: "xlsx", outputExtension: "xlsx", segments, warnings, notices, columns, state };
 }
 
-/**
- * « Colonnes à anonymiser » : sur chaque feuille, l'en-tête est la première ligne non vide ; toutes les
- * cellules chaîne (hors formules) des colonnes dont l'en-tête correspond sont marquées `wholeCell`.
- */
-function markColumns(
+/** Feuilles du classeur : nom affiché dans Excel et fichier ; null si le classeur est illisible. */
+async function listSheets(pkg: OoxmlPackage): Promise<{ name: string; part: string | undefined }[] | null> {
+  const targets = new Map<string | null, string>();
+  try {
+    const rels = parseXml(await pkg.readText("xl/_rels/workbook.xml.rels"));
+    for (const rel of elementsNS(rels.doc, NS.rel, "Relationship"))
+      targets.set(rel.getAttribute("Id"), (rel.getAttribute("Target") ?? "").replace(/^\/?(?:xl\/)?/, "xl/"));
+  } catch {
+    targets.clear();
+  }
+  try {
+    const wb = parseXml(await pkg.readText("xl/workbook.xml"));
+    return elementsNS(wb.doc, NS.s, "sheet").map((s) => ({
+      name: s.getAttribute("name") ?? "",
+      part: targets.get(s.getAttributeNS(NS.r, "id")),
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/** Colonnes de chaque feuille (en-tête = première ligne non vide) et, pour chaque segment, celles qui l'utilisent. */
+function listColumns(
   state: ParagraphState,
   segments: Doc["segments"],
   sheets: readonly string[],
-  wanted: ReadonlySet<string>,
-): string[] {
-  const sstPart = state.parts.get(SST);
-  const sstTexts = sstPart ? sstPart.paragraphs.map((p) => collect(p, SHEET).text) : [];
+  names: ReadonlyMap<string, string>,
+): { columns: DocColumn[]; usage: Map<number, Set<string>> } {
+  const sstTexts = state.parts.get(SST)?.paragraphs.map((p) => collect(p, SHEET).text) ?? [];
   const byLocator = new Map(
-    segments.map((s) => [`${(s.locator as ParagraphLocator).part}#${(s.locator as ParagraphLocator).index}`, s]),
+    segments.map((s, i) => [`${(s.locator as ParagraphLocator).part}#${(s.locator as ParagraphLocator).index}`, i]),
   );
-  const mark = (part: string, index: number) => {
-    const seg = byLocator.get(`${part}#${index}`);
-    if (seg) seg.wholeCell = true;
-  };
-
-  const marked = new Set<number>();
-  const usage = new Map<number, Set<string>>(); // index de chaîne partagée → « feuille!colonne »
+  const columns: DocColumn[] = [];
+  const usage = new Map<number, Set<string>>();
   for (const sheet of sheets) {
     const part = state.parts.get(sheet);
     if (!part) continue;
+    const inlineIndex = new Map(part.paragraphs.map((p, i) => [p, i]));
+    const segmentOf = (c: CellInfo) =>
+      c.sst !== null
+        ? byLocator.get(`${SST}#${c.sst}`)
+        : c.inline
+          ? byLocator.get(`${sheet}#${inlineIndex.get(c.inline) ?? -1}`)
+          : undefined;
     const rows = cellsOf(part.parsed.doc, sstTexts);
-    for (const row of rows)
-      for (const c of row)
-        if (c.sst !== null) (usage.get(c.sst) ?? usage.set(c.sst, new Set()).get(c.sst))?.add(`${sheet}!${c.column}`);
     const headerIndex = rows.findIndex((r) => r.some((c) => c.value.trim() !== ""));
-    if (headerIndex < 0) continue;
-    const selected = new Set(
-      (rows[headerIndex] ?? []).filter((c) => !c.formula && wanted.has(norm(c.value))).map((c) => c.column),
-    );
-    if (selected.size === 0) continue;
-    for (const row of rows.slice(headerIndex + 1)) {
+    const headers = new Map((rows[headerIndex] ?? []).filter((c) => !c.formula).map((c) => [c.column, c]));
+    const cells = new Map<string, Set<number>>();
+    rows.forEach((row, i) => {
       for (const c of row) {
-        if (!selected.has(c.column) || c.formula) continue;
-        if (c.sst !== null) {
-          marked.add(c.sst);
-          mark(SST, c.sst);
-        } else if (c.inline) {
-          const index = part.paragraphs.indexOf(c.inline);
-          if (index >= 0) mark(sheet, index);
-        }
+        const segment = segmentOf(c);
+        if (segment === undefined) continue;
+        const id = `${sheet}!${c.column}`;
+        usage.set(segment, (usage.get(segment) ?? new Set()).add(id));
+        if (c.formula) continue;
+        const found = cells.get(c.column) ?? new Set();
+        cells.set(c.column, i > headerIndex ? found.add(segment) : found);
       }
+    });
+    for (const [letters, found] of cells) {
+      const header = headers.get(letters);
+      columns.push({
+        id: `${sheet}!${letters}`,
+        letters,
+        header: header?.value.trim() ?? "",
+        headerSegment: (header && segmentOf(header)) ?? null,
+        sheet: names.get(sheet) ?? "",
+        segments: [...found],
+      });
     }
+  }
+  return { columns, usage };
+}
+
+/**
+ * « Masquer toute la colonne » : sur chaque feuille, les cellules texte des colonnes dont l'en-tête
+ * correspond sont marquées `wholeCell`.
+ */
+function markColumns(
+  segments: Doc["segments"],
+  columns: readonly DocColumn[],
+  usage: ReadonlyMap<number, ReadonlySet<string>>,
+  wanted: ReadonlySet<string>,
+): string[] {
+  const marked = new Set(columns.filter((c) => wanted.has(passageKey(c.header))).flatMap((c) => c.segments));
+  for (const i of marked) {
+    const segment = segments[i];
+    if (segment) segment.wholeCell = true;
   }
   // Chaînes partagées marquées et utilisées par des cellules de plusieurs colonnes.
   const shared = [...marked].filter((i) => (usage.get(i)?.size ?? 0) > 1).length;

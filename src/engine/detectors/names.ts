@@ -18,7 +18,7 @@ export function parseNames(raw: string): string[] {
   return out;
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class NameMatcher {
   private readonly re: RegExp | null;

@@ -3,7 +3,7 @@ import { inspect } from "../adapters/inspect.ts";
 import { setLocale, t } from "../i18n/index.ts";
 import type { Progress } from "../engine/types.ts";
 import { TransformersNerProvider } from "../engine/detectors/ner.ts";
-import { anonymize, check, restore } from "./pipeline.ts";
+import { anonymize, check, preview, restore } from "./pipeline.ts";
 import {
   EngineError,
   type FromWorker,
@@ -57,6 +57,7 @@ export const defaultHandlers: Handlers = {
   check: (params, ctx) => check(params, withNer(ctx)),
   restore: (params, ctx) => restore(params, ctx),
   inspect: (params) => inspect(params.fileName, params.file),
+  preview: (params, ctx) => preview(params, withNer(ctx)),
   loadNer: async (_params, ctx) => {
     const provider = await getNer(ctx);
     return { model: provider.model, device: provider.device ?? "?", threads: provider.threads };
@@ -109,6 +110,8 @@ async function run(msg: Request, handlers: Handlers, ctx: Context): Promise<From
       return { id: msg.id, type: "result", request: msg.type, result: await handlers.restore(msg.params, ctx) };
     case "inspect":
       return { id: msg.id, type: "result", request: msg.type, result: await handlers.inspect(msg.params, ctx) };
+    case "preview":
+      return { id: msg.id, type: "result", request: msg.type, result: await handlers.preview(msg.params, ctx) };
     case "loadNer":
       return { id: msg.id, type: "result", request: msg.type, result: await handlers.loadNer(msg.params, ctx) };
   }

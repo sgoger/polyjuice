@@ -88,6 +88,11 @@ export class WorkerClient {
     return { id, promise };
   }
 
+  /** Demande l'arrêt d'une seule requête, sans perdre le Worker ni le modèle chargé. */
+  stop(id: number): void {
+    if (this.pending.has(id)) this.worker.postMessage({ id, type: "cancel" });
+  }
+
   /** Annule une requête en terminant le Worker ; toutes les requêtes en cours sont rejetées. */
   cancel(): void {
     this.worker.terminate();

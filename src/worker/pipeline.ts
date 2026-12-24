@@ -10,9 +10,10 @@ import {
   SPREADSHEET_EXTENSIONS,
 } from "../adapters/formats.ts";
 import { adapterFor, extensionOf } from "../adapters/index.ts";
-import { detectSegment } from "../engine/detect.ts";
+import { detectSegment, resolveOverlaps } from "../engine/detect.ts";
 import { NameMatcher, parseNames } from "../engine/detectors/names.ts";
 import { documentNer, type NerProvider } from "../engine/detectors/ner.ts";
+import { keptMatcher, maskRanges } from "../engine/highlight.ts";
 import { MappingStore, parseMapping, serializeMapping, sha256Hex } from "../engine/mapping.ts";
 import { finalSpans, replaceDetections } from "../engine/replace.ts";
 import {
@@ -26,7 +27,7 @@ import {
   type Context,
 } from "../engine/report.ts";
 import { emptyInventory, restoreText } from "../engine/restore.ts";
-import type { Adapter, Doc, Format } from "../engine/types.ts";
+import type { Adapter, Detection, Doc, Format } from "../engine/types.ts";
 import {
   EngineError,
   type AnonymizeParams,
@@ -34,6 +35,8 @@ import {
   type CheckParams,
   type CheckResult,
   type OutputFile,
+  type PreviewParams,
+  type PreviewResult,
   type RestoreParams,
   type RestoreResult,
 } from "./protocol.ts";
@@ -109,15 +112,43 @@ async function readDoc(
   }
 }
 
+/** Résultats de l'IA sur le dernier document, en mémoire seulement : après la relecture, `anonymize` ne la relance pas. */
+let lastNer: { file: string; model: string; found: Map<string, Detection[]> } | null = null;
+
+function remembering(ner: NerProvider, file: string): NerProvider {
+  if (lastNer?.file !== file || lastNer.model !== ner.model) lastNer = { file, model: ner.model, found: new Map() };
+  const { found } = lastNer;
+  return {
+    id: ner.id,
+    model: ner.model,
+    load: (onProgress) => ner.load(onProgress),
+    detect: async (text) => {
+      const known = found.get(text);
+      if (known) return known;
+      // Rend la main au Worker : sans cela, une demande d'arrêt n'est lue qu'à la fin de l'analyse.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const detected = await ner.detect(text);
+      found.set(text, detected);
+      return detected;
+    },
+  };
+}
+
 /**
  * Fournisseur NER pour tout le document : une première passe analyse chaque segment (la progression
  * couvre alors deux passes), cf. `documentNer` pour le sort des organisations.
  */
-async function nerFor(enabled: boolean, doc: Doc, format: Format, ctx: PipelineContext): Promise<NerProvider | null> {
+async function nerFor(
+  enabled: boolean,
+  doc: Doc,
+  format: Format,
+  file: string,
+  ctx: PipelineContext,
+): Promise<NerProvider | null> {
   // NER toujours désactivée sur les classeurs (§3).
   if (!enabled || isSpreadsheet(format)) return null;
   if (!ctx.getNer) throw new EngineError("NerUnavailable", t().pipeline.nerUnavailable);
-  const ner = await ctx.getNer();
+  const ner = remembering(await ctx.getNer(), file);
   const total = doc.segments.length;
   return documentNer(
     ner,
@@ -155,13 +186,63 @@ async function noticeWarnings(doc: Doc, names: NameMatcher): Promise<string[]> {
 
 // ---------------------------------------------------------------------------
 
+/** Texte du document, colonnes et détections automatiques : même lecture, donc mêmes indices que `anonymize`. */
+export async function preview(params: PreviewParams, ctx: PipelineContext): Promise<PreviewResult> {
+  const { format, adapter } = resolveAdapter(params.fileName);
+  const doc = await readDoc(params.fileName, adapter, params.file);
+  const ner = await nerFor(params.ner, doc, format, await sha256Hex(params.file), ctx);
+  const segments: PreviewResult["segments"] = [];
+  for (const s of doc.segments) {
+    const auto = (await detectSegment(s, { ner })).map(({ start, end }) => ({ start, end }));
+    segments.push({ text: s.text, auto });
+  }
+  return { segments, columns: doc.columns ?? [] };
+}
+
+/** Passages ajoutés à la relecture, avec les sources existantes : le format du mapping ne change pas. */
+function highlightDetections(doc: Doc, params: AnonymizeParams): Detection[][] {
+  if (!params.highlights?.length) return [];
+  const texts = doc.segments.map((s) => s.text);
+  return maskRanges(texts, doc.columns ?? [], params.highlights).map((ranges, i) =>
+    ranges.map(({ start, end, fallback }) => ({
+      start,
+      end,
+      text: texts[i]?.slice(start, end) ?? "",
+      type: "PERSON" as const,
+      source: fallback ? ("columns" as const) : ("names" as const),
+      score: 1,
+    })),
+  );
+}
+
+/** Une chaîne partagée masquée par la règle d'une colonne l'est aussi dans les autres colonnes qui l'utilisent. */
+function sharedWarnings(doc: Doc, params: AnonymizeParams, highlighted: readonly Detection[][]): string[] {
+  const ruled = new Set(params.highlights?.filter((h) => h.similar).map((h) => h.column));
+  const uses = new Map<number, number>();
+  const masked = new Set<number>();
+  for (const { id, headerSegment, segments } of doc.columns ?? []) {
+    for (const i of new Set([...segments, ...(headerSegment === null ? [] : [headerSegment])])) {
+      uses.set(i, (uses.get(i) ?? 0) + 1);
+      if (ruled.has(id) && highlighted[i]?.length && !doc.segments[i]?.wholeCell) masked.add(i);
+    }
+  }
+  const shared = [...masked].filter((i) => (uses.get(i) ?? 0) > 1).length;
+  return shared ? [t().xlsx.sharedStrings(shared)] : [];
+}
+
 export async function anonymize(params: AnonymizeParams, ctx: PipelineContext): Promise<AnonymizeResult> {
   const { format, adapter } = resolveAdapter(params.fileName);
   const existing = params.mapping ? parseMapping(params.mapping) : null;
   const doc = await readDoc(params.fileName, adapter, params.file, isSpreadsheet(format) ? params.columns : undefined);
-  const ner = await nerFor(params.ner, doc, format, ctx);
+  const sha256 = await sha256Hex(params.file);
+  const ner = await nerFor(params.ner, doc, format, sha256, ctx);
   const names = new NameMatcher(parseNames(params.names));
-  const source = { name: params.fileName, sha256: await sha256Hex(params.file), format };
+  const highlighted = highlightDetections(doc, params);
+  const highlightedTexts = (params.highlights ?? []).map(
+    (h) => doc.segments[h.segment]?.text.slice(h.start, h.end) ?? "",
+  );
+  const isKept = keptMatcher(params.kept ?? []);
+  const source = { name: params.fileName, sha256, format };
   const nerInfo = ner
     ? { enabled: true, provider: ner.id, model: ner.model }
     : { enabled: false, provider: null, model: null };
@@ -174,7 +255,11 @@ export async function anonymize(params: AnonymizeParams, ctx: PipelineContext): 
       ctx.checkCancelled();
       detectProgress(ctx, ner, i, total);
     }
-    const detections = await detectSegment(segment, { names, ner });
+    const auto = (await detectSegment(segment, { names, ner })).filter(
+      (d) => d.source === "columns" || !isKept(d.text),
+    );
+    const added = highlighted[i] ?? [];
+    const detections = added.length ? resolveOverlaps(segment.text, [...auto, ...added]) : auto;
     if (detections.length === 0) continue;
     const r = await replaceDetections(segment.text, detections, store);
     segment.text = r.text;
@@ -190,7 +275,13 @@ export async function anonymize(params: AnonymizeParams, ctx: PipelineContext): 
   // PDF : réécriture du fichier d'origine si elle est sûre (sinon seul le .md est produit).
   const original = adapter.writeOriginal ? await adapter.writeOriginal(doc) : null;
   ctx.checkCancelled();
-  const warnings = [...(original?.warnings ?? []), ...doc.warnings, ...(await noticeWarnings(doc, names))];
+  const noticed = new NameMatcher([...names.terms, ...highlightedTexts]);
+  const warnings = [
+    ...(original?.warnings ?? []),
+    ...doc.warnings,
+    ...sharedWarnings(doc, params, highlighted),
+    ...(await noticeWarnings(doc, noticed)),
+  ];
   store.setWarnings(warnings);
   const mapping = store.toMapping();
   const data = await adapter.write(doc);
@@ -221,7 +312,7 @@ export async function anonymize(params: AnonymizeParams, ctx: PipelineContext): 
 export async function check(params: CheckParams, ctx: PipelineContext): Promise<CheckResult> {
   const { format, adapter } = resolveAdapter(params.fileName);
   const doc = await readDoc(params.fileName, adapter, params.file);
-  const ner = await nerFor(params.ner, doc, format, ctx);
+  const ner = await nerFor(params.ner, doc, format, await sha256Hex(params.file), ctx);
   const names = new NameMatcher(parseNames(params.names));
   const rows: CheckRow[] = [];
   const total = doc.segments.length;

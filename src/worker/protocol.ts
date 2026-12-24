@@ -1,7 +1,8 @@
 // Protocole de messages typé entre l'interface et le Worker du moteur.
 import type { Inspection } from "../adapters/inspect.ts";
 import type { AnonymizeReport, CheckReport, RestoreReport } from "../engine/report.ts";
-import type { Progress } from "../engine/types.ts";
+import type { Highlight } from "../engine/highlight.ts";
+import type { DocColumn, Progress } from "../engine/types.ts";
 import type { Locale } from "../i18n/index.ts";
 
 export interface AnonymizeParams {
@@ -12,6 +13,10 @@ export interface AnonymizeParams {
   ner: boolean;
   /** En-têtes de colonnes à anonymiser intégralement (XLSX). */
   columns: string[];
+  /** Relecture : passages ajoutés, en plus des détections. */
+  highlights?: Highlight[];
+  /** Relecture : textes détectés à laisser lisibles. */
+  kept?: string[];
   /** Mapping JSON existant à réutiliser, ou null. */
   mapping: string | null;
 }
@@ -36,6 +41,17 @@ export interface InspectParams {
 }
 
 export type { Inspection };
+
+export interface PreviewParams extends InspectParams {
+  ner: boolean;
+}
+
+/** Texte du document et passages trouvés automatiquement, pour la relecture. */
+export interface PreviewResult {
+  /** `auto` : passages reconnus par les motifs (e-mails, téléphones, IBAN…) et par l'IA si demandée. */
+  segments: { text: string; auto: { start: number; end: number }[] }[];
+  columns: DocColumn[];
+}
 
 export interface OutputFile {
   name: string;
@@ -85,6 +101,7 @@ export interface RequestMap {
   check: CheckParams;
   restore: RestoreParams;
   inspect: InspectParams;
+  preview: PreviewParams;
   loadNer: Record<string, never>;
 }
 
@@ -95,6 +112,7 @@ export interface ResultMap {
   restore: RestoreResult;
   /** null pour les formats sans commentaires ni révisions (.pdf, .md, .txt). */
   inspect: Inspection | null;
+  preview: PreviewResult;
   loadNer: NerLoadResult;
 }
 
